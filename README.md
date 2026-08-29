@@ -1289,6 +1289,7 @@ Current limitations include:
 * The current public demonstration uses a temporary HTTPS tunnel.
 * The backend requires Docker daemon access to create submission sandboxes.
 * The sandbox model is designed for the project rather than hardened production multi-tenancy.
+* the current public demo uses a temporary HTTPS tunnel to your running Docker host, rather than public hosting.
 
 These limitations are understood design trade-offs rather than hidden assumptions.
 
