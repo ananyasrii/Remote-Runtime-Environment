@@ -1,3 +1,4 @@
 {
-  "code": "#include <unistd.h>\nint main() {\n    while (true) {\n        fork();\n    }\n}"
+  "problemId": 1,
+  "code": "#include <unistd.h>\nint main() {\n    while (true) {\n        \n    }\n}"
 }

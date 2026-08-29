@@ -1,6 +1,22 @@
+
 const express = require("express");
 require("dotenv").config();
+
 const { Pool } = require("pg");
+const fs = require("fs");
+const path = require("path");
+const { spawn } = require("child_process");
+const { Queue, Worker } = require("bullmq");
+
+const app = express();
+app.use(express.json());
+
+const PORT = Number(process.env.PORT);
+
+
+// ============================================================
+// PostgreSQL
+// ============================================================
 
 const db = new Pool({
     host: process.env.DB_HOST,
@@ -9,12 +25,11 @@ const db = new Pool({
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME
 });
-const fs = require("fs");
-const path = require("path");
-const { spawn } = require("child_process");
-const PORT = Number(process.env.PORT);
-const app = express();
-const { Queue, Worker } = require("bullmq");
+
+
+// ============================================================
+// Redis / BullMQ
+// ============================================================
 
 const redisConnection = {
     host: process.env.REDIS_HOST,
@@ -24,45 +39,53 @@ const redisConnection = {
 const executionQueue = new Queue("execution", {
     connection: redisConnection
 });
-async function startContainer(filepath) {
+
+
+// ============================================================
+// Start Docker Sandbox
+// ============================================================
+
+async function startContainer(filepath, memoryLimitMb) {
+
     return new Promise((resolve, reject) => {
 
-        const containerName = `submission-${Date.now()}`;
+        const containerName =
+            `submission-${Date.now()}`;
 
         const container = spawn("docker", [
             "run",
             "-d",
+
             "--name",
             containerName,
-             "--memory",
-            "128m",
+
+            "--memory",
+            `${memoryLimitMb}m`,
+
             "--cpus",
-"0.5",
- "--pids-limit",
-    "64",
-      "--network",
-    "none",
+            "0.5",
 
-    "--cap-drop",
-    "ALL",
+            "--pids-limit",
+            "64",
 
-    "--security-opt",
-    "no-new-privileges",
+            "--network",
+            "none",
+
+            "--cap-drop",
+            "ALL",
+
+            "--security-opt",
+            "no-new-privileges",
 
             "-v",
-           
             `${filepath}:/app/submission.cpp:ro`,
+
             "cpp-runtime",
             "sleep",
             "infinity"
         ]);
 
-        let output = "";
         let error = "";
-
-        container.stdout.on("data", (data) => {
-            output += data.toString();
-        });
 
         container.stderr.on("data", (data) => {
             error += data.toString();
@@ -74,11 +97,19 @@ async function startContainer(filepath) {
                 reject(new Error(error));
                 return;
             }
+
             resolve(containerName);
         });
     });
 }
+
+
+// ============================================================
+// Compile Code
+// ============================================================
+
 async function compileCode(containerName) {
+
     return new Promise((resolve) => {
 
         const compile = spawn("docker", [
@@ -99,10 +130,12 @@ async function compileCode(containerName) {
         compile.on("close", (code) => {
 
             if (code !== 0) {
+
                 resolve({
                     success: false,
                     error
                 });
+
                 return;
             }
 
@@ -112,9 +145,20 @@ async function compileCode(containerName) {
         });
     });
 }
-async function runTestCase(containerName, testCase) {
 
-    const input = Buffer.from(testCase.input);
+
+// ============================================================
+// Run One Test Case
+// ============================================================
+
+async function runTestCase(
+    containerName,
+    testCase,
+    timeLimitMs
+) {
+
+    const input =
+        Buffer.from(testCase.input);
 
     return new Promise((resolve) => {
 
@@ -122,14 +166,17 @@ async function runTestCase(containerName, testCase) {
         let error = "";
         let finished = false;
 
+        const startTime = Date.now();
+const timeoutSeconds = timeLimitMs / 1000;
         const run = spawn("docker", [
             "exec",
             "-i",
             containerName,
             "timeout",
-            "2s",
+            `${timeoutSeconds}s`,
             "./program"
         ]);
+
 
         const timeout = setTimeout(async () => {
 
@@ -137,21 +184,20 @@ async function runTestCase(containerName, testCase) {
 
             finished = true;
 
-            // Kill the docker exec process from Node
             run.kill("SIGKILL");
 
-            // Kill the submission container
-            await cleanupContainer(containerName);
-
             resolve({
-                code: null,
+                testCaseId: testCase.id,
                 actual: output.trim(),
-               expected: testCase.expected_output.trim(),
+                expected:
+                    testCase.expected_output.trim(),
                 error,
-                verdict: "TIME_LIMIT_EXCEEDED"
+                verdict: "TIME_LIMIT_EXCEEDED",
+                executionTimeMs:
+                    Date.now() - startTime
             });
 
-        }, 2500);
+        }, timeLimitMs + 500);
 
 
         run.stdout.on("data", (data) => {
@@ -173,22 +219,29 @@ async function runTestCase(containerName, testCase) {
             if (finished) return;
 
             finished = true;
+
             clearTimeout(timeout);
 
-            const expected = testCase.expected_output.trim();
+            const executionTimeMs =
+                Date.now() - startTime;
 
-            const actual = output.trim();
+            const expected =
+                testCase.expected_output.trim();
+
+            const actual =
+                output.trim();
 
 
-            // timeout command returns 124 when it kills the program
+            // timeout command returns 124
             if (code === 124) {
 
                 resolve({
-                    code,
+                    testCaseId: testCase.id,
                     actual,
                     expected,
                     error,
-                    verdict: "TIME_LIMIT_EXCEEDED"
+                    verdict: "TIME_LIMIT_EXCEEDED",
+                    executionTimeMs
                 });
 
                 return;
@@ -196,17 +249,20 @@ async function runTestCase(containerName, testCase) {
 
 
             const oomKilled =
-                await isContainerOOMKilled(containerName);
+                await isContainerOOMKilled(
+                    containerName
+                );
 
 
             if (oomKilled) {
 
                 resolve({
-                    code,
+                    testCaseId: testCase.id,
                     actual,
                     expected,
                     error,
-                    verdict: "MEMORY_LIMIT_EXCEEDED"
+                    verdict: "MEMORY_LIMIT_EXCEEDED",
+                    executionTimeMs
                 });
 
                 return;
@@ -230,15 +286,21 @@ async function runTestCase(containerName, testCase) {
 
 
             resolve({
-                code,
+                testCaseId: testCase.id,
                 actual,
                 expected,
                 error,
-                verdict
+                verdict,
+                executionTimeMs
             });
         });
     });
 }
+
+
+// ============================================================
+// Check Docker Memory Limit
+// ============================================================
 
 async function isContainerOOMKilled(containerName) {
 
@@ -258,11 +320,21 @@ async function isContainerOOMKilled(containerName) {
         });
 
         inspect.on("close", () => {
-            resolve(output.trim() === "true");
+
+            resolve(
+                output.trim() === "true"
+            );
         });
     });
 }
+
+
+// ============================================================
+// Cleanup Container
+// ============================================================
+
 async function cleanupContainer(containerName) {
+
     return new Promise((resolve) => {
 
         const cleanup = spawn("docker", [
@@ -276,189 +348,440 @@ async function cleanupContainer(containerName) {
         });
     });
 }
+
+
+// ============================================================
+// BullMQ Worker
+// ============================================================
+
 const executionWorker = new Worker(
     "execution",
+
     async (job) => {
 
         console.log(
             `Processing job ${job.id}`
         );
 
-        const submissionId = job.data.submissionId;
-        const submissionResult = await db.query(
-    `SELECT
-        id,
-        problem_id,
-        source_code
-     FROM submissions
-     WHERE id = $1`,
-    [submissionId]
-);
-const problemId = submission.problem_id;
-const problemResult = await db.query(
-    `SELECT
-        time_limit_ms,
-        memory_limit_mb
-     FROM problems
-     WHERE id = $1`,
-    [problemId]
-);
+        const submissionId =
+            job.data.submissionId;
 
-if (problemResult.rows.length === 0) {
-    throw new Error("Problem not found");
-}
+        let filepath = null;
+        let containerName = null;
 
-const problem = problemResult.rows[0];
-
-if (submissionResult.rows.length === 0) {
-    throw new Error("Submission not found");
-}
-
-const submission = submissionResult.rows[0];
-
-const code = submission.source_code;
-
-
-        const filename = `submission-${job.id}.cpp`;
-        const filepath = path.join(
-            process.cwd(),
-            filename
-        );
-
-        let containerName;
 
         try {
 
-            fs.writeFileSync(filepath, code);
+            // ------------------------------------------------
+            // Get submission
+            // ------------------------------------------------
+
+            const submissionResult =
+                await db.query(
+                    `SELECT
+                        id,
+                        problem_id,
+                        source_code
+                     FROM submissions
+                     WHERE id = $1`,
+                    [submissionId]
+                );
+
+
+            if (submissionResult.rows.length === 0) {
+                throw new Error(
+                    "Submission not found"
+                );
+            }
+
+
+            // IMPORTANT:
+            // Get the submission FIRST.
+            const submission =
+                submissionResult.rows[0];
+
+            const code =
+                submission.source_code;
+
+            const problemId =
+                submission.problem_id;
+
+
+            // ------------------------------------------------
+            // Get problem
+            // ------------------------------------------------
+
+            const problemResult =
+                await db.query(
+                    `SELECT
+                        time_limit_ms,
+                        memory_limit_mb
+                     FROM problems
+                     WHERE id = $1`,
+                    [problemId]
+                );
+
+
+            if (problemResult.rows.length === 0) {
+                throw new Error(
+                    "Problem not found"
+                );
+            }
+
+
+            const problem =
+                problemResult.rows[0];
+
+
+            // ------------------------------------------------
+            // Mark submission RUNNING
+            // ------------------------------------------------
+
+            await db.query(
+                `UPDATE submissions
+                 SET status = $1
+                 WHERE id = $2`,
+                [
+                    "RUNNING",
+                    submissionId
+                ]
+            );
+
+
+            // ------------------------------------------------
+            // Get test cases
+            // ------------------------------------------------
+
+            const testCasesResult =
+                await db.query(
+                    `SELECT
+                        id,
+                        input,
+                        expected_output
+                     FROM test_cases
+                     WHERE problem_id = $1
+                     ORDER BY id`,
+                    [problemId]
+                );
+
+
+            const testCases =
+                testCasesResult.rows;
+
+
+            if (testCases.length === 0) {
+                throw new Error(
+                    "No test cases found"
+                );
+            }
+
+
+            // ------------------------------------------------
+            // Create submission file
+            // ------------------------------------------------
+
+            const filename =
+                `submission-${job.id}.cpp`;
+
+            filepath =
+                path.join(
+                    process.cwd(),
+                    filename
+                );
+
+            fs.writeFileSync(
+                filepath,
+                code
+            );
+
+
+            // ------------------------------------------------
+            // Start ONE container for submission
+            // ------------------------------------------------
 
             containerName =
-                await startContainer(filepath);
+                await startContainer(
+                    filepath,
+                    problem.memory_limit_mb
+                );
+
+
+            // ------------------------------------------------
+            // Compile
+            // ------------------------------------------------
 
             const compilation =
-                await compileCode(containerName);
+                await compileCode(
+                    containerName
+                );
+
 
             if (!compilation.success) {
 
+                await db.query(
+                    `UPDATE submissions
+                     SET
+                        status = $1,
+                        completed_at =
+                            CURRENT_TIMESTAMP
+                     WHERE id = $2`,
+                    [
+                        "COMPILATION_ERROR",
+                        submissionId
+                    ]
+                );
+
+
                 return {
-                    status: "COMPILATION_ERROR",
-                    error: compilation.error
+                    status:
+                        "COMPILATION_ERROR",
+                    results: [],
+                    error:
+                        compilation.error
                 };
             }
 
-           const testCasesResult = await db.query(
-    `SELECT
-        id,
-        input,
-        expected_output
-     FROM test_cases
-     WHERE problem_id = $1
-     ORDER BY id`,
-    [problemId]
-);
 
-const testCases = testCasesResult.rows;
+            // ------------------------------------------------
+            // Execute test cases
+            // ------------------------------------------------
 
             const results = [];
+
+            const submissionStart =
+                Date.now();
+
 
             for (const testCase of testCases) {
 
                 const result =
                     await runTestCase(
                         containerName,
-                        testCase
+                        testCase,
+                        problem.time_limit_ms
                     );
+
 
                 results.push(result);
 
-                if (result.verdict !== "ACCEPTED") {
+
+                // Persist result
+                await db.query(
+                    `INSERT INTO test_results
+                        (
+                            submission_id,
+                            test_case_id,
+                            verdict,
+                            execution_time_ms
+                        )
+                     VALUES
+                        ($1, $2, $3, $4)`,
+                    [
+                        submissionId,
+                        result.testCaseId,
+                        result.verdict,
+                        result.executionTimeMs
+                    ]
+                );
+
+
+                // Stop at first failure
+                if (
+                    result.verdict !==
+                    "ACCEPTED"
+                ) {
                     break;
                 }
             }
 
-            const failed = results.find(
-                result =>
-                    result.verdict !== "ACCEPTED"
+
+            // ------------------------------------------------
+            // Determine final verdict
+            // ------------------------------------------------
+
+            const failed =
+                results.find(
+                    result =>
+                        result.verdict !==
+                        "ACCEPTED"
+                );
+
+
+            const finalStatus =
+                failed
+                    ? failed.verdict
+                    : "ACCEPTED";
+
+
+            const totalExecutionTime =
+                Date.now() -
+                submissionStart;
+
+
+            // ------------------------------------------------
+            // Update submission
+            // ------------------------------------------------
+
+            await db.query(
+                `UPDATE submissions
+                 SET
+                    status = $1,
+                    execution_time_ms = $2,
+                    completed_at =
+                        CURRENT_TIMESTAMP
+                 WHERE id = $3`,
+                [
+                    finalStatus,
+                    totalExecutionTime,
+                    submissionId
+                ]
             );
 
-            if (failed) {
-
-                return {
-                    status: failed.verdict,
-                    results
-                };
-            }
 
             return {
-                status: "ACCEPTED",
+                status: finalStatus,
                 results
             };
+
+
+        } catch (error) {
+
+            console.error(
+                `Worker error for job ${job.id}:`,
+                error
+            );
+
+
+            await db.query(
+                `UPDATE submissions
+                 SET
+                    status = $1,
+                    completed_at =
+                        CURRENT_TIMESTAMP
+                 WHERE id = $2`,
+                [
+                    "SERVER_ERROR",
+                    submissionId
+                ]
+            );
+
+
+            throw error;
+
 
         } finally {
 
             if (containerName) {
-                await cleanupContainer(containerName);
+                await cleanupContainer(
+                    containerName
+                );
             }
 
-            if (fs.existsSync(filepath)) {
+
+            if (
+                filepath &&
+                fs.existsSync(filepath)
+            ) {
                 fs.unlinkSync(filepath);
             }
         }
     },
+
     {
         connection: redisConnection,
         concurrency: 3
     }
 );
-app.use(express.json());
-app.get("/", async (req, res) => {
-    try {
-        res.json({
-            user: "alice",
-        });
-    } catch (error) {
-        console.error("Route Error:", error.message);
-        res.status(500).json({
-            success: false,
-            message: "Something went wrong on the server.",
-        });
-    }
-});
+
+
+// ============================================================
+// Submit Code
+// ============================================================
+
 app.post("/execute", async (req, res) => {
 
     try {
 
-        const code = req.body.code;
-        const problemId = 1;
+        const code =
+            req.body.code;
 
-        if (!code) {
+        const problemId =
+            req.body.problemId;
+
+
+        if (!code || !problemId) {
+
             return res.status(400).json({
                 status: "INVALID_REQUEST",
-                error: "Code is required"
+                error:
+                    "Code and problemId are required"
             });
         }
 
-        // Generate our own ID so the same ID
-        // is stored in PostgreSQL and BullMQ.
-        const jobId = `submission-${Date.now()}`;
 
-        // Create submission in PostgreSQL first.
-        const submission = await db.query(
-            `INSERT INTO submissions
-                (job_id, problem_id, source_code, status)
-             VALUES
-                ($1, $2, $3, $4)
-             RETURNING id`,
-            [
-                jobId,
-                problemId,
-                code,
-                "QUEUED"
-            ]
-        );
+        // ------------------------------------------------
+        // Verify problem exists
+        // ------------------------------------------------
 
-        const submissionId = submission.rows[0].id;
+        const problem =
+            await db.query(
+                `SELECT id
+                 FROM problems
+                 WHERE id = $1`,
+                [problemId]
+            );
 
-        // Put only the database ID into Redis/BullMQ.
+
+        if (problem.rows.length === 0) {
+
+            return res.status(404).json({
+                status:
+                    "PROBLEM_NOT_FOUND"
+            });
+        }
+
+
+        // ------------------------------------------------
+        // Generate job ID
+        // ------------------------------------------------
+
+        const jobId =
+            `submission-${Date.now()}`;
+
+
+        // ------------------------------------------------
+        // Create submission
+        // ------------------------------------------------
+
+        const submission =
+            await db.query(
+                `INSERT INTO submissions
+                    (
+                        job_id,
+                        problem_id,
+                        source_code,
+                        status
+                    )
+                 VALUES
+                    ($1, $2, $3, $4)
+                 RETURNING id`,
+                [
+                    jobId,
+                    problemId,
+                    code,
+                    "QUEUED"
+                ]
+            );
+
+
+        const submissionId =
+            submission.rows[0].id;
+
+
+        // ------------------------------------------------
+        // Add BullMQ job
+        // ------------------------------------------------
+
         await executionQueue.add(
             "submission",
             {
@@ -469,15 +792,21 @@ app.post("/execute", async (req, res) => {
             }
         );
 
+
         res.json({
             jobId,
             submissionId,
+            problemId,
             status: "QUEUED"
         });
 
+
     } catch (error) {
 
-        console.error("Execute Error:", error);
+        console.error(
+            "Execute Error:",
+            error
+        );
 
         res.status(500).json({
             status: "SERVER_ERROR",
@@ -485,67 +814,39 @@ app.post("/execute", async (req, res) => {
         });
     }
 });
-app.get("/jobs", async(req, res) => {
-    const jobs = await executionQueue.getJobs([
-        "waiting",
-        "active",
-        "completed",
-        "failed",
-        "delayed"
-    ]);
 
-    res.json(
-        jobs.map(job => ({
-            id: job.id,
-            name: job.name,
-            data: job.data,
-            state: job.state,
-            returnvalue: job.returnvalue,
-            failedReason: job.failedReason
-        }))
-    );
-});
-app.get("/execute/:jobId", async (req, res) => {
+
+// ============================================================
+// Get All Jobs
+// ============================================================
+
+app.get("/jobs", async (req, res) => {
 
     try {
 
-        const job = await executionQueue.getJob(
-            req.params.jobId
+        const jobs =
+            await executionQueue.getJobs([
+                "waiting",
+                "active",
+                "completed",
+                "failed",
+                "delayed"
+            ]);
+
+
+        res.json(
+            jobs.map(job => ({
+                id: job.id,
+                name: job.name,
+                data: job.data,
+                state: job.state,
+                returnvalue:
+                    job.returnvalue,
+                failedReason:
+                    job.failedReason
+            }))
         );
 
-        if (!job) {
-            return res.status(404).json({
-                status: "NOT_FOUND"
-            });
-        }
-
-        const state = await job.getState();
-
-        if (state === "completed") {
-
-            return res.json({
-                jobId: job.id,
-                status: job.returnvalue.status,
-                results: job.returnvalue.results,
-                state
-            });
-        }
-
-        if (state === "failed") {
-
-            return res.json({
-                jobId: job.id,
-                status: "SERVER_ERROR",
-                error: job.failedReason,
-                state
-            });
-        }
-
-        res.json({
-            jobId: job.id,
-            status: state.toUpperCase(),
-            state
-        });
 
     } catch (error) {
 
@@ -555,13 +856,143 @@ app.get("/execute/:jobId", async (req, res) => {
         });
     }
 });
+
+
+// ============================================================
+// Get Submission Result
+// ============================================================
+
+app.get(
+    "/execute/:jobId",
+    async (req, res) => {
+
+        try {
+
+            const jobId =
+                req.params.jobId;
+
+
+            const submissionResult =
+                await db.query(
+                    `SELECT
+                        id,
+                        job_id,
+                        problem_id,
+                        status,
+                        execution_time_ms,
+                        memory_used_kb,
+                        created_at,
+                        completed_at
+                     FROM submissions
+                     WHERE job_id = $1`,
+                    [jobId]
+                );
+
+
+            if (
+                submissionResult.rows.length === 0
+            ) {
+
+                return res.status(404).json({
+                    status: "NOT_FOUND"
+                });
+            }
+
+
+            const submission =
+                submissionResult.rows[0];
+
+
+            const resultsResult =
+                await db.query(
+                    `SELECT
+                        test_case_id,
+                        verdict,
+                        execution_time_ms,
+                        created_at
+                     FROM test_results
+                     WHERE submission_id = $1
+                     ORDER BY id`,
+                    [submission.id]
+                );
+
+
+            res.json({
+                jobId:
+                    submission.job_id,
+
+                submissionId:
+                    submission.id,
+
+                problemId:
+                    submission.problem_id,
+
+                status:
+                    submission.status,
+
+                executionTimeMs:
+                    submission.execution_time_ms,
+
+                memoryUsedKb:
+                    submission.memory_used_kb,
+
+                createdAt:
+                    submission.created_at,
+
+                completedAt:
+                    submission.completed_at,
+
+                results:
+                    resultsResult.rows
+            });
+
+
+        } catch (error) {
+
+            console.error(
+                "Status Error:",
+                error
+            );
+
+            res.status(500).json({
+                status: "SERVER_ERROR",
+                error: error.message
+            });
+        }
+    }
+);
+
+
+// ============================================================
+// Database Connection
+// ============================================================
+
 db.query("SELECT NOW()")
     .then(result => {
-        console.log("PostgreSQL connected:", result.rows[0]);
+
+        console.log(
+            "PostgreSQL connected:",
+            result.rows[0]
+        );
+
     })
     .catch(error => {
-        console.error("PostgreSQL connection failed:", error);
+
+        console.error(
+            "PostgreSQL connection failed:",
+            error
+        );
     });
+
+
+// ============================================================
+// Start Server
+// ============================================================
+
 app.listen(PORT, () => {
-    console.log(`Server running on port ${PORT}`);
+
+    console.log(
+        `Server running on port ${PORT}`
+    );
 });
+
