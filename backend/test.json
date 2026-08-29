@@ -1,4 +1,4 @@
 {
   "problemId": 1,
-  "code": "#include <unistd.h>\nint main() {\n    while (true) {\n        \n    }\n}"
+  "code": "#include <iostream>\nint main() {\n    int a,b;\n    std::cin>>a>>b;\n   std::cout<<a+b;\n}"
 }

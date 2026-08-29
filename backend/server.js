@@ -3,8 +3,6 @@ const express = require("express");
 require("dotenv").config();
 
 const { Pool } = require("pg");
-const fs = require("fs");
-const path = require("path");
 const { spawn } = require("child_process");
 const { Queue, Worker } = require("bullmq");
 
@@ -45,7 +43,7 @@ const executionQueue = new Queue("execution", {
 // Start Docker Sandbox
 // ============================================================
 
-async function startContainer(filepath, memoryLimitMb) {
+async function startContainer(memoryLimitMb) {
 
     return new Promise((resolve, reject) => {
 
@@ -77,9 +75,6 @@ async function startContainer(filepath, memoryLimitMb) {
             "--security-opt",
             "no-new-privileges",
 
-            "-v",
-            `${filepath}:/app/submission.cpp:ro`,
-
             "cpp-runtime",
             "sleep",
             "infinity"
@@ -100,6 +95,39 @@ async function startContainer(filepath, memoryLimitMb) {
 
             resolve(containerName);
         });
+    });
+}
+async function copySourceToContainer(containerName, code) {
+
+    return new Promise((resolve, reject) => {
+
+        const copy = spawn("docker", [
+            "exec",
+            "-i",
+            containerName,
+            "sh",
+            "-c",
+            "cat > /app/submission.cpp"
+        ]);
+
+        let error = "";
+
+        copy.stderr.on("data", (data) => {
+            error += data.toString();
+        });
+
+        copy.on("close", (code) => {
+
+            if (code !== 0) {
+                reject(new Error(error));
+                return;
+            }
+
+            resolve();
+        });
+
+        copy.stdin.write(code);
+        copy.stdin.end();
     });
 }
 
@@ -366,7 +394,7 @@ const executionWorker = new Worker(
         const submissionId =
             job.data.submissionId;
 
-        let filepath = null;
+        
         let containerName = null;
 
 
@@ -480,32 +508,22 @@ const executionWorker = new Worker(
             // Create submission file
             // ------------------------------------------------
 
-            const filename =
-                `submission-${job.id}.cpp`;
-
-            filepath =
-                path.join(
-                    process.cwd(),
-                    filename
-                );
-
-            fs.writeFileSync(
-                filepath,
-                code
-            );
+            
 
 
             // ------------------------------------------------
             // Start ONE container for submission
             // ------------------------------------------------
 
-            containerName =
-                await startContainer(
-                    filepath,
-                    problem.memory_limit_mb
-                );
+           containerName =
+    await startContainer(
+        problem.memory_limit_mb
+    );
 
-
+await copySourceToContainer(
+    containerName,
+    code
+);
             // ------------------------------------------------
             // Compile
             // ------------------------------------------------
@@ -678,12 +696,7 @@ const executionWorker = new Worker(
             }
 
 
-            if (
-                filepath &&
-                fs.existsSync(filepath)
-            ) {
-                fs.unlinkSync(filepath);
-            }
+          
         }
     },
 

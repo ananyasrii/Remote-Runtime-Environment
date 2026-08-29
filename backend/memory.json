@@ -1,0 +1,4 @@
+{
+  "problemId": 1,
+  "code": "#include <vector>\nusing namespace std;\nint main(){vector<int> v; while(true){v.push_back(0);}}"
+}

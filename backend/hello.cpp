@@ -1,6 +1,6 @@
-#include <unistd.h>
+#include <iostream>
 int main() {
-    while (true) {
-        
-    }
+    int a,b;
+    std::cin>>a>>b;
+   std::cout<<a+b;
 }
