@@ -4,22 +4,89 @@ const path = require("path");
 const { spawn } = require("child_process");
 const PORT = 4000;
 const app = express();
-async function runTestCase(filepath, testCase) {
+async function startContainer(filepath){
+    return new Promise((resolve, reject) => {
+
+        const containerName = `submission-${Date.now()}`;
+
+        const container = spawn("docker", [
+            "run",
+            "-d",
+            "--name",
+            containerName,
+            "-v",
+            `${filepath}:/app/submission.cpp:ro`,
+            "cpp-runtime",
+            "sleep",
+            "infinity"
+        ]);
+
+        let output = "";
+        let error = "";
+
+        container.stdout.on("data", (data) => {
+            output += data.toString();
+        });
+
+        container.stderr.on("data", (data) => {
+            error += data.toString();
+        });
+
+        container.on("close", (code) => {
+
+            if (code !== 0) {
+                reject(new Error(error));
+                return;
+            }
+            resolve(containerName);
+        });
+    });
+}
+async function compileCode(containerName) {
+    return new Promise((resolve) => {
+
+        const compile = spawn("docker", [
+            "exec",
+            containerName,
+            "g++",
+            "submission.cpp",
+            "-o",
+            "program"
+        ]);
+
+        let error = "";
+
+        compile.stderr.on("data", (data) => {
+            error += data.toString();
+        });
+
+        compile.on("close", (code) => {
+
+            if (code !== 0) {
+                resolve({
+                    success: false,
+                    error
+                });
+                return;
+            }
+
+            resolve({
+                success: true
+            });
+        });
+    });
+}
+async function runTestCase(containerName, testCase) {
 
     const input = fs.readFileSync(testCase.input);
 
     return new Promise((resolve) => {
 
         const run = spawn("docker", [
-            "run",
-            "--rm",
+            "exec",
             "-i",
-            "-v",
-            `${filepath}:/app/submission.cpp:ro`,
-            "cpp-runtime",
-            "bash",
-            "-c",
-            "g++ submission.cpp -o program && ./program"
+            containerName,
+            "./program"
         ]);
 
         let output = "";
@@ -54,6 +121,20 @@ async function runTestCase(filepath, testCase) {
         });
     });
 }
+async function cleanupContainer(containerName) {
+    return new Promise((resolve) => {
+
+        const cleanup = spawn("docker", [
+            "rm",
+            "-f",
+            containerName
+        ]);
+
+        cleanup.on("close", () => {
+            resolve();
+        });
+    });
+}
 app.use(express.json());
 app.get("/", async (req, res) => {
     try {
@@ -78,70 +159,99 @@ app.post("/execute", async (req, res) => {
     const filename = `submission-${Date.now()}.cpp`;
     const filepath = path.join(process.cwd(), filename);
 
-    fs.writeFileSync(filepath, code);
+    let containerName;
 
-    const testCases = [
-        {
-            input: "problems/sum/test1.in",
-            expected: "problems/sum/test1.out"
-        },
-        {
-            input: "problems/sum/test2.in",
-            expected: "problems/sum/test2.out"
-        },
-        {
-            input: "problems/sum/test3.in",
-            expected: "problems/sum/test3.out"
+    try {
+
+        fs.writeFileSync(filepath, code);
+        containerName = await startContainer(filepath);
+        const compilation = await compileCode(containerName);
+
+        if (!compilation.success) {
+
+            return res.json({
+                status: "COMPILATION_ERROR",
+                error: compilation.error
+            });
         }
-    ];
+        const testCases = [
+            {
+                input: "problems/sum/test1.in",
+                expected: "problems/sum/test1.out"
+            },
+            {
+                input: "problems/sum/test2.in",
+                expected: "problems/sum/test2.out"
+            },
+            {
+                input: "problems/sum/test3.in",
+                expected: "problems/sum/test3.out"
+            }
+        ];
 
-    const results = [];
+        const results = [];
 
-    for (const testCase of testCases) {
+        for (const testCase of testCases) {
 
-        const result = await runTestCase(
-            filepath,
-            testCase
+            const result = await runTestCase(
+                containerName,
+                testCase
+            );
+
+            results.push(result);
+
+            if (result.code !== 0) {
+                break;
+            }
+
+            if (result.actual !== result.expected) {
+                break;
+            }
+        }
+
+        const failed = results.find(
+            result =>
+                result.code !== 0 ||
+                result.actual !== result.expected
         );
 
-        results.push(result);
+        if (failed) {
 
-        if (result.code !== 0) {
-            break;
-        }
+            if (failed.code !== 0) {
+                return res.json({
+                    status: "RUNTIME_ERROR",
+                    results
+                });
+            }
 
-        if (result.actual !== result.expected) {
-            break;
-        }
-    }
-
-    fs.unlinkSync(filepath);
-
-    const failed = results.find(
-        result =>
-            result.code !== 0 ||
-            result.actual !== result.expected
-    );
-
-    if (failed) {
-
-        if (failed.code !== 0) {
             return res.json({
-                status: "RUNTIME_ERROR",
+                status: "WRONG_ANSWER",
                 results
             });
         }
 
-        return res.json({
-            status: "WRONG_ANSWER",
+        res.json({
+            status: "ACCEPTED",
             results
         });
-    }
 
-    res.json({
-        status: "ACCEPTED",
-        results
-    });
+    } catch (error) {
+
+        res.status(500).json({
+            status: "SERVER_ERROR",
+            error: error.message
+        });
+
+    } finally {
+
+        if (containerName) {
+            await cleanupContainer(containerName);
+        }
+
+        if (fs.existsSync(filepath)) {
+            fs.unlinkSync(filepath);
+        }
+    }
 });
 
 
