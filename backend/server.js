@@ -4,7 +4,7 @@ const path = require("path");
 const { spawn } = require("child_process");
 const PORT = 4000;
 const app = express();
-async function startContainer(filepath){
+async function startContainer(filepath) {
     return new Promise((resolve, reject) => {
 
         const containerName = `submission-${Date.now()}`;
@@ -14,7 +14,11 @@ async function startContainer(filepath){
             "-d",
             "--name",
             containerName,
+             "--memory",
+            "128m",
+
             "-v",
+           
             `${filepath}:/app/submission.cpp:ro`,
             "cpp-runtime",
             "sleep",
@@ -82,6 +86,10 @@ async function runTestCase(containerName, testCase) {
 
     return new Promise((resolve) => {
 
+        let timedOut = false;
+        let output = "";
+        let error = "";
+
         const run = spawn("docker", [
             "exec",
             "-i",
@@ -89,8 +97,13 @@ async function runTestCase(containerName, testCase) {
             "./program"
         ]);
 
-        let output = "";
-        let error = "";
+        const timeout = setTimeout(async () => {
+
+            timedOut = true;
+
+            await cleanupContainer(containerName);
+
+        }, 2000);
 
         run.stdout.on("data", (data) => {
             output += data.toString();
@@ -103,8 +116,42 @@ async function runTestCase(containerName, testCase) {
         run.stdin.write(input);
         run.stdin.end();
 
-        run.on("close", (code) => {
+        run.on("close", async (code) => {
 
+            clearTimeout(timeout);
+
+            if (timedOut) {
+                resolve({
+                    code: null,
+                    actual: output.trim(),
+                    expected: fs.readFileSync(
+                        testCase.expected,
+                        "utf8"
+                    ).trim(),
+                    error,
+                    verdict: "TIME_LIMIT_EXCEEDED"
+                });
+                return;
+            }
+            const oomKilled = await isContainerOOMKilled(
+        containerName
+    );
+
+    if (oomKilled) {
+
+        resolve({
+            code,
+            actual: output.trim(),
+            expected: fs.readFileSync(
+                testCase.expected,
+                "utf8"
+            ).trim(),
+            error,
+            verdict: "MEMORY_LIMIT_EXCEEDED"
+        });
+
+        return;
+    }
             const expected = fs.readFileSync(
                 testCase.expected,
                 "utf8"
@@ -112,12 +159,46 @@ async function runTestCase(containerName, testCase) {
 
             const actual = output.trim();
 
+            let verdict;
+
+            if (code !== 0) {
+                verdict = "RUNTIME_ERROR";
+            } else if (actual !== expected) {
+                verdict = "WRONG_ANSWER";
+            } else {
+                verdict = "ACCEPTED";
+            }
+
             resolve({
                 code,
                 actual,
                 expected,
-                error
+                error,
+                verdict
             });
+        });
+    });
+}
+
+async function isContainerOOMKilled(containerName) {
+
+    return new Promise((resolve) => {
+
+        const inspect = spawn("docker", [
+            "inspect",
+            containerName,
+            "--format",
+            "{{.State.OOMKilled}}"
+        ]);
+
+        let output = "";
+
+        inspect.stdout.on("data", (data) => {
+            output += data.toString();
+        });
+
+        inspect.on("close", () => {
+            resolve(output.trim() === "true");
         });
     });
 }
@@ -151,7 +232,7 @@ app.get("/", async (req, res) => {
 });
 
 
-       
+
 app.post("/execute", async (req, res) => {
 
     const code = req.body.code;
@@ -174,6 +255,7 @@ app.post("/execute", async (req, res) => {
                 error: compilation.error
             });
         }
+
         const testCases = [
             {
                 input: "problems/sum/test1.in",
@@ -189,53 +271,40 @@ app.post("/execute", async (req, res) => {
             }
         ];
 
-        const results = [];
+       const results = [];
 
-        for (const testCase of testCases) {
+for (const testCase of testCases) {
 
-            const result = await runTestCase(
-                containerName,
-                testCase
-            );
+    const result = await runTestCase(
+        containerName,
+        testCase
+    );
 
-            results.push(result);
+    results.push(result);
 
-            if (result.code !== 0) {
-                break;
-            }
+    if (result.verdict !== "ACCEPTED") {
+        break;
+    }
+}
 
-            if (result.actual !== result.expected) {
-                break;
-            }
-        }
+const failed = results.find(
+    result => result.verdict !== "ACCEPTED"
+);
 
-        const failed = results.find(
-            result =>
-                result.code !== 0 ||
-                result.actual !== result.expected
-        );
+if (failed) {
 
-        if (failed) {
+    return res.json({
+        status: failed.verdict,
+        results
+    });
+}
 
-            if (failed.code !== 0) {
-                return res.json({
-                    status: "RUNTIME_ERROR",
-                    results
-                });
-            }
+res.json({
+    status: "ACCEPTED",
+    results
+});}
 
-            return res.json({
-                status: "WRONG_ANSWER",
-                results
-            });
-        }
-
-        res.json({
-            status: "ACCEPTED",
-            results
-        });
-
-    } catch (error) {
+       catch (error) {
 
         res.status(500).json({
             status: "SERVER_ERROR",

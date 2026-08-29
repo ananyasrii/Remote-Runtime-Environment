@@ -1,8 +1,11 @@
-#include <iostream>
-using namespace std;
+#include <vector>
 
 int main() {
-    int a, b;
-    cin >> a >> b;
-    cout << a + b;
+
+    std::vector<int> v;
+
+    while (true) {
+        v.push_back(42);
+    }
+
 }
