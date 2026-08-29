@@ -1,9 +1,59 @@
 const express = require("express");
-
+const fs = require("fs");
+const path = require("path");
 const { spawn } = require("child_process");
 const PORT = 4000;
 const app = express();
+async function runTestCase(filepath, testCase) {
 
+    const input = fs.readFileSync(testCase.input);
+
+    return new Promise((resolve) => {
+
+        const run = spawn("docker", [
+            "run",
+            "--rm",
+            "-i",
+            "-v",
+            `${filepath}:/app/submission.cpp:ro`,
+            "cpp-runtime",
+            "bash",
+            "-c",
+            "g++ submission.cpp -o program && ./program"
+        ]);
+
+        let output = "";
+        let error = "";
+
+        run.stdout.on("data", (data) => {
+            output += data.toString();
+        });
+
+        run.stderr.on("data", (data) => {
+            error += data.toString();
+        });
+
+        run.stdin.write(input);
+        run.stdin.end();
+
+        run.on("close", (code) => {
+
+            const expected = fs.readFileSync(
+                testCase.expected,
+                "utf8"
+            ).trim();
+
+            const actual = output.trim();
+
+            resolve({
+                code,
+                actual,
+                expected,
+                error
+            });
+        });
+    });
+}
 app.use(express.json());
 app.get("/", async (req, res) => {
     try {
@@ -20,37 +70,77 @@ app.get("/", async (req, res) => {
 });
 
 
-    app.get("/execute", (req, res) => {
+       
+app.post("/execute", async (req, res) => {
 
-    const run = spawn("docker", [
-        "run",
-        "--rm",
-        "-v",
-        `${process.cwd()}/hello.cpp:/app/hello.cpp:ro`,
-        "cpp-runtime",
-        "bash",
-        "-c",
-        "g++ hello.cpp -o program && ./program"
-    ]);
+    const code = req.body.code;
 
-    let output = "";
-    let error = "";
+    const filename = `submission-${Date.now()}.cpp`;
+    const filepath = path.join(process.cwd(), filename);
 
-    run.stdout.on("data", (data) => {
-        output += data.toString();
-    });
+    fs.writeFileSync(filepath, code);
 
-    run.stderr.on("data", (data) => {
-        error += data.toString();
-    });
+    const testCases = [
+        {
+            input: "problems/sum/test1.in",
+            expected: "problems/sum/test1.out"
+        },
+        {
+            input: "problems/sum/test2.in",
+            expected: "problems/sum/test2.out"
+        },
+        {
+            input: "problems/sum/test3.in",
+            expected: "problems/sum/test3.out"
+        }
+    ];
 
-    run.on("close", (code) => {
-        res.json({
-            status: code === 0 ? "SUCCESS" : "RUNTIME_ERROR",
-            output,
-            error,
-            exitCode: code
+    const results = [];
+
+    for (const testCase of testCases) {
+
+        const result = await runTestCase(
+            filepath,
+            testCase
+        );
+
+        results.push(result);
+
+        if (result.code !== 0) {
+            break;
+        }
+
+        if (result.actual !== result.expected) {
+            break;
+        }
+    }
+
+    fs.unlinkSync(filepath);
+
+    const failed = results.find(
+        result =>
+            result.code !== 0 ||
+            result.actual !== result.expected
+    );
+
+    if (failed) {
+
+        if (failed.code !== 0) {
+            return res.json({
+                status: "RUNTIME_ERROR",
+                results
+            });
+        }
+
+        return res.json({
+            status: "WRONG_ANSWER",
+            results
         });
+    }
+
+    res.json({
+        status: "ACCEPTED",
+        results
     });
 });
 
