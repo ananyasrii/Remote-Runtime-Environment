@@ -1,0 +1,10 @@
+node_modules
+.env
+.env.*
+.git
+.DS_Store
+*.json.bak
+program
+hello
+*.cpp
+problems/
