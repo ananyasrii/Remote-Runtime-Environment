@@ -84,9 +84,7 @@ async function startContainer(memoryLimitMb) {
     });
 }
 async function copySourceToContainer(containerName, code) {
-
     return new Promise((resolve, reject) => {
-
         const copy = spawn("docker", [
             "exec",
             "-i",
@@ -95,32 +93,24 @@ async function copySourceToContainer(containerName, code) {
             "-c",
             "cat > /app/submission.cpp"
         ]);
-
         let error = "";
-
         copy.stderr.on("data", (data) => {
             error += data.toString();
         });
-
         copy.on("close", (code) => {
-
             if (code !== 0) {
                 reject(new Error(error));
                 return;
             }
-
             resolve();
         });
-
         copy.stdin.write(code);
         copy.stdin.end();
     });
 }
 
 async function compileCode(containerName) {
-
     return new Promise((resolve) => {
-
         const compile = spawn("docker", [
             "exec",
             containerName,
@@ -129,13 +119,10 @@ async function compileCode(containerName) {
             "-o",
             "program"
         ]);
-
         let error = "";
-
         compile.stderr.on("data", (data) => {
             error += data.toString();
         });
-
         compile.on("close", (code) => {
 
             if (code !== 0) {
@@ -213,12 +200,8 @@ async function runTestCase(
         run.stderr.on("data", (data) => {
             error += data.toString();
         });
-
-
         run.stdin.write(input);
         run.stdin.end();
-
-
         run.on("close", async (code) => {
 
             if (finished) return;
@@ -271,12 +254,8 @@ async function runTestCase(
 
                 return;
             }
-
-
             let verdict;
-
             if (code !== 0) {
-
                 verdict = "RUNTIME_ERROR";
 
             } else if (actual !== expected) {
@@ -427,29 +406,23 @@ const executionWorker = new Worker(
             const testCases =
                 testCasesResult.rows;
 
-
             if (testCases.length === 0) {
                 throw new Error(
                     "No test cases found"
                 );
             }
-
             containerName =
                 await startContainer(
                     problem.memory_limit_mb
                 );
-
             await copySourceToContainer(
                 containerName,
                 code
             );
-
             const compilation =
                 await compileCode(
                     containerName
                 );
-
-
             if (!compilation.success) {
 
                 await db.query(
