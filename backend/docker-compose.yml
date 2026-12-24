@@ -5,18 +5,19 @@ services:
     container_name: judge-postgres
 
     environment:
-      POSTGRES_USER: judge
-      POSTGRES_PASSWORD: judgepass
-      POSTGRES_DB: judge
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+
 
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U judge -d judge"]
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -27,7 +28,7 @@ services:
     container_name: judge-redis
 
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
 
     volumes:
       - redis_data:/data
@@ -50,7 +51,7 @@ services:
       - .env.docker
 
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
 
     depends_on:
       postgres:

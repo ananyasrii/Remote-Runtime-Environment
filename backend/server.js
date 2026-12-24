@@ -557,6 +557,9 @@ const executionWorker = new Worker(
         concurrency: 3
     }
 );
+app.get("/",async(req,res)=>{
+    res.json({hi:1})
+})
 app.post("/execute", async (req, res) => {
     try {
         const code =
