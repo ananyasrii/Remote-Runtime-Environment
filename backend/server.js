@@ -1,51 +1,23 @@
-
 const express = require("express");
-require("dotenv").config();
-
-const { Pool } = require("pg");
 const { spawn } = require("child_process");
-const { Queue, Worker } = require("bullmq");
-
+const config = require("./config");
+const db = require("./db");
+const { redisConnection, executionQueue } = require("./queue");
+const PORT = config.port;
+const { Worker } = require("bullmq")
 const app = express();
 app.use(express.json());
-
-const PORT = Number(process.env.PORT);
-const db = new Pool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME
-});
-
-const redisConnection = {
-    host: process.env.REDIS_HOST,
-    port: Number(process.env.REDIS_PORT)
-};
-
-const executionQueue = new Queue("execution", {
-    connection: redisConnection
-});
-
-
-
 async function startContainer(memoryLimitMb) {
-
     return new Promise((resolve, reject) => {
-
         const containerName =
             `submission-${Date.now()}`;
-
         const container = spawn("docker", [
             "run",
             "-d",
-
             "--name",
             containerName,
-
             "--memory",
             `${memoryLimitMb}m`,
-
             "--cpus",
             "0.5",
 
