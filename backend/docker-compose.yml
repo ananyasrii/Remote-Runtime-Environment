@@ -22,7 +22,13 @@ services:
       timeout: 5s
       retries: 5
 
-
+  cpp-runtime:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cpp-runtime
+    command: ["true"]
+    restart: "no"
   redis:
     image: redis:7-alpine
     container_name: judge-redis
@@ -65,6 +71,8 @@ services:
     env_file:
       - .env.docker
     depends_on:
+      cpp-runtime:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:

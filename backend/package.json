@@ -2,13 +2,14 @@
   "name": "backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "api.js",
   "scripts": {
-    "dev": "nodemon server.js",
-    "start": "node server.js",
-    "test": "node --test"
-
-  },
+  "start:api": "node api.js",
+  "start:worker": "node worker.js",
+  "dev:api": "nodemon api.js",
+  "dev:worker": "nodemon worker.js",
+  "test": "node --test"
+},
   "keywords": [],
   "author": "",
   "license": "ISC",

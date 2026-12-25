@@ -216,9 +216,6 @@ importers:
       express:
         specifier: ^5.2.1
         version: 5.2.1(supports-color@5.5.0)
-      ioredis:
-        specifier: ^6.0.0
-        version: 6.0.0(supports-color@5.5.0)
       pg:
         specifier: ^8.23.0
         version: 8.23.0
@@ -758,7 +755,8 @@ packages:
 
 snapshots:
 
-  '@ioredis/commands@2.0.0': {}
+  '@ioredis/commands@2.0.0':
+    optional: true
 
   '@msgpackr-extract/msgpackr-extract-darwin-arm64@3.0.4':
     optional: true
@@ -849,7 +847,8 @@ snapshots:
     optionalDependencies:
       fsevents: 2.3.3
 
-  cluster-key-slot@1.1.1: {}
+  cluster-key-slot@1.1.1:
+    optional: true
 
   content-disposition@1.1.0: {}
 
@@ -871,7 +870,8 @@ snapshots:
     optionalDependencies:
       supports-color: 5.5.0
 
-  denque@2.1.0: {}
+  denque@2.1.0:
+    optional: true
 
   depd@2.0.0: {}
 
@@ -1017,6 +1017,7 @@ snapshots:
       standard-as-callback: 2.1.0
     transitivePeerDependencies:
       - supports-color
+    optional: true
 
   ipaddr.js@1.9.1: {}
 
@@ -1182,7 +1183,8 @@ snapshots:
     dependencies:
       picomatch: 2.3.2
 
-  redis-errors@1.2.0: {}
+  redis-errors@1.2.0:
+    optional: true
 
   router@2.2.0(supports-color@5.5.0):
     dependencies:
@@ -1259,7 +1261,8 @@ snapshots:
 
   split2@4.2.0: {}
 
-  standard-as-callback@2.1.0: {}
+  standard-as-callback@2.1.0:
+    optional: true
 
   statuses@2.0.2: {}
 
