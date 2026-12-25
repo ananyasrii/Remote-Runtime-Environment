@@ -4,12 +4,12 @@
   "description": "",
   "main": "api.js",
   "scripts": {
-  "start:api": "node api.js",
-  "start:worker": "node worker.js",
-  "dev:api": "nodemon api.js",
-  "dev:worker": "nodemon worker.js",
-  "test": "node --test"
-},
+    "start:api": "node api.js",
+    "start:worker": "node worker.js",
+    "dev:api": "nodemon api.js",
+    "dev:worker": "nodemon worker.js",
+    "test": "node --test"
+  },
   "keywords": [],
   "author": "",
   "license": "ISC",
@@ -25,7 +25,6 @@
     "bullmq": "^6.3.1",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "ioredis": "^6.0.0",
     "pg": "^8.23.0"
   },
   "devDependencies": {
