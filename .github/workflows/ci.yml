@@ -18,3 +18,45 @@ jobs:
           cache-dependency-path: backend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Make the env files
+        run: |
+          cat > .env.docker <<EOF
+          PORT=4000
+          DB_HOST=postgres
+          DB_PORT=5432
+          DB_USER=judge
+          DB_PASSWORD=ci_password
+          DB_NAME=judge
+          REDIS_HOST=redis
+          REDIS_PORT=6379
+          EOF
+          cp .env.docker .env
+
+      - name: Start the judge
+        run: docker compose up -d --build
+
+      - name: Create the tables
+        run: |
+          until docker compose exec -T postgres pg_isready -h 127.0.0.1 -U judge; do sleep 1; done
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U judge -d judge < schema.sql
+          docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U judge -d judge < seed.sql
+
+      - name: Run the e2e tests
+        run: node --test tests/judge.e2e.js
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs
