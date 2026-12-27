@@ -1,5 +1,6 @@
 const { randomUUID } = require("crypto");
 const {spawn} = require("child_process");
+const MAX_OUTPUT_BYTES = 64 * 1024; 
 async function startContainer(memoryLimitMb) {
     return new Promise((resolve, reject) => {
         const containerName =
@@ -118,6 +119,8 @@ async function runTestCase(
     return new Promise((resolve) => {
 
         let output = "";
+        let outputBytes = 0;
+let outputLimitHit = false;
         let error = "";
         let finished = false;
 
@@ -156,13 +159,24 @@ async function runTestCase(
 
 
         run.stdout.on("data", (data) => {
-            output += data.toString();
-        });
+    outputBytes += data.length;
+    if (outputBytes > MAX_OUTPUT_BYTES) {
+        if (!outputLimitHit) {
+            outputLimitHit = true;
+            run.kill("SIGKILL");
+        }
+        return; 
+    }
+    output += data.toString();
+});
 
-
-        run.stderr.on("data", (data) => {
-            error += data.toString();
-        });
+run.stderr.on("data", (data) => {
+    if (error.length < MAX_OUTPUT_BYTES) {
+        error += data.toString();
+    }
+});
+run.on("error", (err) => console.error("docker exec failed:", err));
+run.stdin.on("error", () => {});
         run.stdin.write(input);
         run.stdin.end();
         run.on("close", async (code) => {
@@ -182,7 +196,17 @@ async function runTestCase(
             const actual =
                 output.trim();
 
-
+            if (outputLimitHit) {
+    resolve({
+        testCaseId: testCase.id,
+        actual: "",
+        expected,
+        error,
+        verdict: "OUTPUT_LIMIT_EXCEEDED",
+        executionTimeMs
+    });
+    return;
+}
             if (code === 124) {
 
                 resolve({

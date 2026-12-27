@@ -74,7 +74,7 @@ int main(){ signal(SIGTERM, SIG_IGN); while(1); }`,
     name: "output flood",
     code: `#include <cstdio>
 int main(){ while(1) puts("x"); }`,
-    expected: "TIME_LIMIT_EXCEEDED", // change to OUTPUT_LIMIT_EXCEEDED after Step 3
+    expected: "OUTPUT_LIMIT_EXCEEDED", 
   },
 ];
 
