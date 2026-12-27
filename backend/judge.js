@@ -113,17 +113,13 @@ async function judgeSubmission(job) {
             if (!compilation.success) {
 
                 await db.query(
-                    `UPDATE submissions
-                     SET
-                        status = $1,
-                        completed_at =
-                            CURRENT_TIMESTAMP
-                     WHERE id = $2`,
-                    [
-                        "COMPILATION_ERROR",
-                        submissionId
-                    ]
-                );
+    `UPDATE submissions
+     SET status = $1,
+         compile_output = $2,
+         completed_at = CURRENT_TIMESTAMP
+     WHERE id = $3`,
+    ["COMPILATION_ERROR", compilation.error, submissionId]
+);
 
 
                 return {

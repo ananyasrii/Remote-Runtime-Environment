@@ -3,7 +3,7 @@ const assert = require("node:assert");
 
 const API = "http://localhost:4000";
 
-// Same as: curl -X POST localhost:4000/execute -d '{...}'
+
 async function submit(code, problemId = 1) {
   const res = await fetch(`${API}/execute`, {
     method: "POST",
@@ -13,7 +13,7 @@ async function submit(code, problemId = 1) {
   return { httpStatus: res.status, body: await res.json() };
 }
 
-// Same as: curl localhost:4000/execute/<jobId>, again and again until it's done
+
 async function waitForResult(jobId) {
   for (let i = 0; i < 60; i++) {
     const res = await fetch(`${API}/execute/${jobId}`);

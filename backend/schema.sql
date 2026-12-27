@@ -28,7 +28,8 @@ CREATE TABLE submissions (
     execution_time_ms INTEGER,
     memory_used_kb INTEGER,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    completed_at TIMESTAMP
+    completed_at TIMESTAMP,
+    compile_output TEXT
 );
 
 CREATE TABLE test_results (

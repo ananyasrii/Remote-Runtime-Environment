@@ -77,33 +77,25 @@ async function copySourceToContainer(containerName, code) {
 async function compileCode(containerName) {
     return new Promise((resolve) => {
         const compile = spawn("docker", [
-            "exec",
-            containerName,
-            "g++",
-            "submission.cpp",
-            "-o",
-            "program"
+            "exec", containerName,
+"timeout", "-s", "KILL", "10s",
+"g++", "-std=gnu++17", "submission.cpp", "-o", "program"
         ]);
         let error = "";
         compile.stderr.on("data", (data) => {
-            error += data.toString();
-        });
-        compile.on("close", (code) => {
+    if (error.length < 16 * 1024) error += data.toString();
+});
 
-            if (code !== 0) {
-
-                resolve({
-                    success: false,
-                    error
-                });
-
-                return;
-            }
-
-            resolve({
-                success: true
-            });
-        });
+compile.on("close", (code) => {
+    if (code === 0) {
+        resolve({ success: true });
+        return;
+    }
+    const message = code === 137
+        ? "Compilation timed out (10 s) or ran out of memory"
+        : error;
+    resolve({ success: false, error: message });
+});
     });
 }
 

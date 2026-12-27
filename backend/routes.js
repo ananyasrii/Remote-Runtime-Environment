@@ -101,7 +101,8 @@ app.get(
                         execution_time_ms,
                         memory_used_kb,
                         created_at,
-                        completed_at
+                        completed_at,
+                        compile_output
                      FROM submissions
                      WHERE job_id = $1`,
                     [jobId]
@@ -151,7 +152,8 @@ app.get(
                     submission.completed_at,
 
                 results:
-                    resultsResult.rows
+                    resultsResult.rows,
+                compileOutput: submission.compile_output
             });
 
 
