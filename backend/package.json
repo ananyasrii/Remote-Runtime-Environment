@@ -8,7 +8,8 @@
     "start:worker": "node worker.js",
     "dev:api": "nodemon api.js",
     "dev:worker": "nodemon worker.js",
-    "test": "node --test"
+    "test": "node --test",
+    "test:e2e": "node --test tests/judge.e2e.js"
   },
   "keywords": [],
   "author": "",
