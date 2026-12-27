@@ -62,7 +62,9 @@ app.post("/execute", async (req, res) => {
                 submissionId
             },
             {
-                jobId
+                jobId,
+                 removeOnComplete: 1000,
+    removeOnFail: 5000
             }
         );
         res.json({
@@ -82,35 +84,7 @@ app.post("/execute", async (req, res) => {
         });
     }
 });
-app.get("/jobs", async (req, res) => {
-    try {
-        const jobs =
-            await executionQueue.getJobs([
-                "waiting",
-                "active",
-                "completed",
-                "failed",
-                "delayed"
-            ]);
-        res.json(
-            jobs.map(job => ({
-                id: job.id,
-                name: job.name,
-                data: job.data,
-                state: job.state,
-                returnvalue:
-                    job.returnvalue,
-                failedReason:
-                    job.failedReason
-            }))
-        );
-    } catch (error) {
-        res.status(500).json({
-            status: "SERVER_ERROR",
-            error: error.message
-        });
-    }
-});
+
 app.get(
     "/execute/:jobId",
     async (req, res) => {

@@ -206,11 +206,14 @@ async function judgeSubmission(job) {
             );
 
 
-            return {
-                status: finalStatus,
-                results
-            };
-
+           return {
+    status: finalStatus,
+    results: results.map((r) => ({
+        testCaseId: r.testCaseId,
+        verdict: r.verdict,
+        executionTimeMs: r.executionTimeMs,
+    })),
+};
 
         } catch (error) {
 
