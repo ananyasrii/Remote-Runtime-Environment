@@ -1,3 +1,4 @@
+const { randomUUID } = require("crypto");
 const express = require("express");
 const db = require("./db");
 const { executionQueue } = require("./queue");
@@ -33,8 +34,7 @@ app.post("/execute", async (req, res) => {
                     "PROBLEM_NOT_FOUND"
             });
         }
-        const jobId =
-            `submission-${Date.now()}`;
+      const jobId = randomUUID();
         const submission =
             await db.query(
                 `INSERT INTO submissions
@@ -78,7 +78,7 @@ app.post("/execute", async (req, res) => {
         );
         res.status(500).json({
             status: "SERVER_ERROR",
-            error: error.message
+            error: "Internal server error"
         });
     }
 });

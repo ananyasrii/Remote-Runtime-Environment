@@ -1,8 +1,9 @@
+const { randomUUID } = require("crypto");
 const {spawn} = require("child_process");
 async function startContainer(memoryLimitMb) {
     return new Promise((resolve, reject) => {
         const containerName =
-            `submission-${Date.now()}`;
+            `submission-${randomUUID()}`;
         const container = spawn("docker", [
             "run",
             "-d",
