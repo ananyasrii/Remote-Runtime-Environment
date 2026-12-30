@@ -1,7 +1,4 @@
 FROM gcc:14.2.0-bookworm
-
-WORKDIR /app
-
-
-
+RUN mkdir /box && chmod 1777 /box
+WORKDIR /box
 CMD ["bash"]

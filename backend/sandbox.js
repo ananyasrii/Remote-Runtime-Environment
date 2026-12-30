@@ -5,32 +5,28 @@ async function startContainer(memoryLimitMb) {
     return new Promise((resolve, reject) => {
         const containerName =
             `submission-${randomUUID()}`;
-        const container = spawn("docker", [
-            "run",
-            "-d",
-            "--name",
-            containerName,
-            "--memory",
-            `${memoryLimitMb}m`,
-            "--cpus",
-            "0.5",
+     const container = spawn("docker", [
+    "run", "-d",
+    "--name", containerName,
+    "--label", "judge=1",
 
-            "--pids-limit",
-            "64",
+    "--user", "65534:65534",
+    "--read-only",
+    "--tmpfs", "/box:rw,exec,nosuid,size=64m,mode=1777",
+    "--tmpfs", "/tmp:rw,nosuid,size=16m,mode=1777",
 
-            "--network",
-            "none",
+    "--memory", `${memoryLimitMb}m`,
+    "--memory-swap", `${memoryLimitMb}m`,
+    "--cpus", "0.5",
+    "--pids-limit", "64",
+    "--ulimit", "nofile=64:64",
 
-            "--cap-drop",
-            "ALL",
+    "--network", "none",
+    "--cap-drop", "ALL",
+    "--security-opt", "no-new-privileges",
 
-            "--security-opt",
-            "no-new-privileges",
-
-            "cpp-runtime",
-            "sleep",
-            "infinity"
-        ]);
+    "cpp-runtime", "sleep", "infinity"
+]);
 
         let error = "";
 
@@ -57,7 +53,7 @@ async function copySourceToContainer(containerName, code) {
             containerName,
             "sh",
             "-c",
-            "cat > /app/submission.cpp"
+            "cat > /box/submission.cpp"
         ]);
         let error = "";
         copy.stderr.on("data", (data) => {
@@ -122,9 +118,7 @@ let outputLimitHit = false;
             "exec",
             "-i",
             containerName,
-            "timeout",
-            `${timeoutSeconds}s`,
-            "./program"
+            "timeout", "-k", "1", `${timeoutSeconds}s`, "./program"
         ]);
 
 
@@ -147,7 +141,7 @@ let outputLimitHit = false;
                     Date.now() - startTime
             });
 
-        }, timeLimitMs + 500);
+        }, timeLimitMs + 2000);
 
 
         run.stdout.on("data", (data) => {
@@ -199,7 +193,7 @@ run.stdin.on("error", () => {});
     });
     return;
 }
-            if (code === 124) {
+            if (code === 124 || (code === 137 && executionTimeMs >= timeLimitMs)) {
 
                 resolve({
                     testCaseId: testCase.id,
