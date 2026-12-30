@@ -1,0 +1,1 @@
+{"problemId": 1, "code": "template<int N> struct F { enum { v = F<N+1>::v }; };\nint main(){ return F<0>::v; }"}

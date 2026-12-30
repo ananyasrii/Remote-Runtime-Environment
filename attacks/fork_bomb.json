@@ -1,0 +1,1 @@
+{"problemId": 1, "code": "#include <unistd.h>\nint main(){ while(1) fork(); }"}

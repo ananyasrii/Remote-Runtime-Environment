@@ -1,0 +1,1 @@
+{"problemId": 1, "code": "#include <csignal>\nint main(){ signal(SIGTERM, SIG_IGN); while(1); }"}
