@@ -4,23 +4,36 @@ const db = require("./db");
 const { executionQueue } = require("./queue");
 
 const app = express.Router();
+const MAX_CODE_BYTES = 64 * 1024;
 
+function validateSubmission({ code, problemId } = {}) {
+    if (!Number.isSafeInteger(problemId) || problemId < 1) {
+        return "problemId must be a positive whole number";
+    }
+    if (typeof code !== "string" || code.trim() === "") {
+        return "code must be a non-empty string";
+    }
+    if (code.includes("\0")) {
+        return "code must not contain NUL characters";
+    }
+    if (Buffer.byteLength(code) > MAX_CODE_BYTES) {
+        return "code must be 64 KB or smaller";
+    }
+    return null;
+}
 app.get("/",async(req,res)=>{
     res.json({hi:1})
 })
 app.post("/execute", async (req, res) => {
     try {
-        const code =
-            req.body.code;
-        const problemId =
-            req.body.problemId;
-        if (!code || !problemId) {
-            return res.status(400).json({
-                status: "INVALID_REQUEST",
-                error:
-                    "Code and problemId are required"
-            });
-        }
+        const invalid = validateSubmission(req.body);
+if (invalid) {
+    return res.status(400).json({
+        status: "INVALID_REQUEST",
+        error: invalid
+    });
+}
+const { code, problemId } = req.body;
         const problem =
             await db.query(
                 `SELECT id
@@ -166,7 +179,7 @@ app.get(
 
             res.status(500).json({
                 status: "SERVER_ERROR",
-                error: error.message
+                error: "Internal server error"
             });
         }
     }

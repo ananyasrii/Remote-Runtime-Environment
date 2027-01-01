@@ -93,8 +93,16 @@ for (const c of cases) {
   });
 }
 
-test("a bad problemId does not show database errors", async () => {
-  const { httpStatus, body } = await submit("int main(){}", "abc");
-  assert.strictEqual(httpStatus, 500);
-  assert.doesNotMatch(body.error, /bigint|syntax/);
-});
+const badRequests = [
+  { name: "text problemId", code: "int main(){}", problemId: "abc" },
+  { name: "empty code", code: "   ", problemId: 1 },
+  { name: "code over 64 KB", code: "x".repeat(65 * 1024), problemId: 1 },
+];
+
+for (const b of badRequests) {
+  test(`${b.name} gives 400`, async () => {
+    const { httpStatus, body } = await submit(b.code, b.problemId);
+    assert.strictEqual(httpStatus, 400);
+    assert.strictEqual(body.status, "INVALID_REQUEST");
+  });
+}
