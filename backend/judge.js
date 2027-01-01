@@ -5,8 +5,9 @@ const {
   compileCode,
   runTestCase,
   cleanupContainer,
+    setMemoryLimit
 } = require("./sandbox");
-
+const COMPILE_MEMORY_MB = 512;
 async function judgeSubmission(job) {
  
         console.log(
@@ -98,10 +99,9 @@ async function judgeSubmission(job) {
                     "No test cases found"
                 );
             }
-            containerName =
-                await startContainer(
-                    problem.memory_limit_mb
-                );
+           containerName = await startContainer(
+    Math.max(COMPILE_MEMORY_MB, problem.memory_limit_mb)
+);
             await copySourceToContainer(
                 containerName,
                 code
@@ -130,6 +130,7 @@ async function judgeSubmission(job) {
                         compilation.error
                 };
             }
+            await setMemoryLimit(containerName, problem.memory_limit_mb);
             const results = [];
             const submissionStart =
                 Date.now();

@@ -76,6 +76,13 @@ int main(){ signal(SIGTERM, SIG_IGN); while(1); }`,
 int main(){ while(1) puts("x"); }`,
     expected: "OUTPUT_LIMIT_EXCEEDED", 
   },
+  {
+  name: "bits/stdc++.h",
+  code: `#include <bits/stdc++.h>
+using namespace std;
+int main(){ int a,b; cin>>a>>b; cout<<a+b; }`,
+  expected: "ACCEPTED",
+},
 ];
 
 for (const c of cases) {

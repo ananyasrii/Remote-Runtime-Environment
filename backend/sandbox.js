@@ -75,7 +75,7 @@ async function compileCode(containerName) {
         const compile = spawn("docker", [
             "exec", containerName,
 "timeout", "-s", "KILL", "10s",
-"g++", "-std=gnu++17", "submission.cpp", "-o", "program"
+"g++", "-std=gnu++17","-O2", "submission.cpp", "-o", "program"
         ]);
         let error = "";
         compile.stderr.on("data", (data) => {
@@ -271,6 +271,22 @@ async function isContainerOOMKilled(containerName) {
         });
     });
 }
+async function setMemoryLimit(containerName, memoryLimitMb) {
+    return new Promise((resolve, reject) => {
+        const update = spawn("docker", [
+            "update",
+            "--memory", `${memoryLimitMb}m`,
+            "--memory-swap", `${memoryLimitMb}m`,
+            containerName
+        ]);
+        let error = "";
+        update.stderr.on("data", (data) => { error += data.toString(); });
+        update.on("close", (code) => {
+            if (code === 0) resolve();
+            else reject(new Error(error));
+        });
+    });
+}
 async function cleanupContainer(containerName) {
 
     return new Promise((resolve) => {
@@ -292,4 +308,5 @@ module.exports = {
   compileCode,
   runTestCase,
   cleanupContainer,
+  setMemoryLimit
 };
