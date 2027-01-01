@@ -16,8 +16,6 @@ CREATE TABLE test_cases (
     expected_output TEXT NOT NULL,
     is_hidden BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (submission_id, test_case_id)
-);
 );
 
 CREATE TABLE submissions (
@@ -43,7 +41,8 @@ CREATE TABLE test_results (
         REFERENCES test_cases(id),
     verdict VARCHAR(50) NOT NULL,
     execution_time_ms INTEGER,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (submission_id, test_case_id)
 );
 
 CREATE INDEX idx_test_cases_problem_id
