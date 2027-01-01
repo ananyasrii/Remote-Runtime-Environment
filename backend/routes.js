@@ -2,7 +2,19 @@ const { randomUUID } = require("crypto");
 const express = require("express");
 const db = require("./db");
 const { executionQueue } = require("./queue");
+const { rateLimit } = require("express-rate-limit");
+const config = require("./config");
 
+const submitLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: config.submitsPerMinute,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        status: "RATE_LIMITED",
+        error: "Too many submissions. Try again in a minute."
+    }
+});
 const app = express.Router();
 const MAX_CODE_BYTES = 64 * 1024;
 
@@ -24,7 +36,7 @@ function validateSubmission({ code, problemId } = {}) {
 app.get("/",async(req,res)=>{
     res.json({hi:1})
 })
-app.post("/execute", async (req, res) => {
+app.post("/execute", submitLimiter, async (req, res) => {
     try {
         const invalid = validateSubmission(req.body);
 if (invalid) {
@@ -34,6 +46,12 @@ if (invalid) {
     });
 }
 const { code, problemId } = req.body;
+if (await executionQueue.getWaitingCount() >= config.maxQueue) {
+    return res.status(503).set("Retry-After", "30").json({
+        status: "QUEUE_FULL",
+        error: "The judge is busy. Try again soon."
+    });
+}
         const problem =
             await db.query(
                 `SELECT id
@@ -76,6 +94,8 @@ const { code, problemId } = req.body;
             },
             {
                 jobId,
+                attempts: 3,
+backoff: { type: "exponential", delay: 1000 },
                  removeOnComplete: 1000,
     removeOnFail: 5000
             }

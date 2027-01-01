@@ -10,6 +10,8 @@ function need(name) {
 
 module.exports = {
   port: Number(need("PORT")),
+  submitsPerMinute: Number(process.env.SUBMITS_PER_MINUTE || 30),
+maxQueue: Number(process.env.MAX_QUEUE || 100),
   db: {
     host: need("DB_HOST"),
     port: Number(need("DB_PORT")),

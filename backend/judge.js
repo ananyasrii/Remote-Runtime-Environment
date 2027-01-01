@@ -1,4 +1,5 @@
 const db = require("./db");
+const { UnrecoverableError } = require("bullmq");
 const {
   startContainer,
   copySourceToContainer,
@@ -28,7 +29,8 @@ async function judgeSubmission(job) {
                     `SELECT
                         id,
                         problem_id,
-                        source_code
+                        source_code, 
+                        completed_at,
                      FROM submissions
                      WHERE id = $1`,
                     [submissionId]
@@ -42,7 +44,7 @@ async function judgeSubmission(job) {
             }
             const submission =
                 submissionResult.rows[0];
-
+            if (submission.completed_at) return;
             const code =
                 submission.source_code;
 
@@ -77,7 +79,11 @@ async function judgeSubmission(job) {
                     submissionId
                 ]
             );
-
+           
+await db.query(
+    `DELETE FROM test_results WHERE submission_id = $1`,
+    [submissionId]
+);
             const testCasesResult =
                 await db.query(
                     `SELECT
@@ -145,14 +151,11 @@ async function judgeSubmission(job) {
                 results.push(result);
                 await db.query(
                     `INSERT INTO test_results
-                        (
-                            submission_id,
-                            test_case_id,
-                            verdict,
-                            execution_time_ms
-                        )
-                     VALUES
-                        ($1, $2, $3, $4)`,
+    (submission_id, test_case_id, verdict, execution_time_ms)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (submission_id, test_case_id) DO UPDATE
+SET verdict = EXCLUDED.verdict,
+    execution_time_ms = EXCLUDED.execution_time_ms`,
                     [
                         submissionId,
                         result.testCaseId,
@@ -214,23 +217,23 @@ async function judgeSubmission(job) {
 
         } catch (error) {
 
-            console.error(
-                `Worker error for job ${job.id}:`,
-                error
-            );
-            await db.query(
-                `UPDATE submissions
-                 SET
-                    status = $1,
-                    completed_at =
-                        CURRENT_TIMESTAMP
-                 WHERE id = $2`,
-                [
-                    "SERVER_ERROR",
-                    submissionId
-                ]
-            );
-            throw error;
+            const lastAttempt =
+    error instanceof UnrecoverableError ||
+    job.attemptsMade + 1 >= (job.opts.attempts ?? 1);
+
+if (lastAttempt) {
+    await db.query(
+        `UPDATE submissions
+         SET status = 'SERVER_ERROR', completed_at = CURRENT_TIMESTAMP
+         WHERE id = $1`,
+        [submissionId]
+    );
+} else {
+    await db.query(
+        `UPDATE submissions SET status = 'QUEUED' WHERE id = $1`,
+        [submissionId]
+    );
+}
         } finally {
             if (containerName) {
                 await cleanupContainer(

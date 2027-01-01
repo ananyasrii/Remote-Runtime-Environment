@@ -42,6 +42,7 @@ jobs:
           DB_NAME=judge
           REDIS_HOST=redis
           REDIS_PORT=6379
+          SUBMITS_PER_MINUTE=1000
           EOF
           cp .env.docker .env
 
