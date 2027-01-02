@@ -15,7 +15,7 @@ CREATE TABLE test_cases (
     input TEXT NOT NULL,
     expected_output TEXT NOT NULL,
     is_hidden BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE submissions (
