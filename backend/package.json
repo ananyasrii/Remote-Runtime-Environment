@@ -9,7 +9,8 @@
     "dev:api": "nodemon api.js",
     "dev:worker": "nodemon worker.js",
     "test": "node --test",
-    "test:e2e": "node --test tests/judge.e2e.js"
+    "test:e2e": "node --test tests/judge.e2e.js",
+    "test:faults": "node tests/faults.js"
   },
   "keywords": [],
   "author": "",
