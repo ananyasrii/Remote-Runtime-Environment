@@ -9,6 +9,7 @@ async function startContainer(memoryLimitMb) {
     "run", "-d",
     "--name", containerName,
     "--label", "judge=1",
+    "--label", `judge.started=${Date.now()}`,
 
     "--user", "65534:65534",
     "--read-only",

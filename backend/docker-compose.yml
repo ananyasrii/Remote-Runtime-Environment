@@ -52,6 +52,7 @@ services:
       dockerfile: Dockerfile.backend
     container_name: judge-api
     command: ["node", "api.js"]
+    restart: unless-stopped
     env_file:
       - .env.docker
     ports:
@@ -68,6 +69,8 @@ services:
       dockerfile: Dockerfile.backend
     container_name: judge-worker
     command: ["node", "worker.js"]
+    restart: unless-stopped
+    stop_grace_period: 60s
     env_file:
       - .env.docker
     depends_on:
